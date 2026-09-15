@@ -115,6 +115,14 @@ CREATE TABLE IF NOT EXISTS inflation_benchmarks (
                         -- Sources page confidence scoring has no way to
                         -- attribute rows here to a specific connector
 );
+-- NULL-safe unique index: without COALESCE, Postgres treats every NULL as
+-- distinct, so two rows with the same benchmark_type/month/year but state=NULL
+-- would NOT be caught as duplicates by a plain UNIQUE constraint. Confirmed
+-- necessary directly this session -- ~127 real duplicate rows had
+-- accumulated in inflation_benchmarks from repeated ingestion runs before
+-- this existed, since CPI/WPI's save() had no ON CONFLICT protection at all.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_inflation_unique
+    ON inflation_benchmarks (benchmark_type, (COALESCE(commodity_group, '')), (COALESCE(state, '')), month, year);
 
 CREATE TABLE IF NOT EXISTS basket_definitions (
     id {PK},

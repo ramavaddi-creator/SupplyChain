@@ -132,7 +132,18 @@ class BaseConnector(ABC):
 
     def run(self, **kwargs):
         """Standard fetch -> parse -> normalize -> validate -> save pipeline.
-        Never raises: a broken connector must not take down the app."""
+        Never raises: a broken connector must not take down the app.
+
+        save() must return a dict: {"inserted": N, "already_present": N,
+        "mapping_failed": N}. This replaces a single ambiguous 'unmatched'
+        count that conflated two fundamentally different outcomes: for
+        AGMARKNET, a row not being saved means a genuine product/city
+        mapping failure; for World Bank/FAO/FBIL (which do no mapping at
+        all), it almost always means the row already existed and
+        ON CONFLICT DO NOTHING correctly skipped re-inserting it. Confirmed
+        directly this session that conflating these two into one word
+        ('unmatched') caused a real data source to be misread as broken
+        when it was actually working perfectly."""
         self._last_status = "ok"
         try:
             raw = self.fetch(**kwargs)
@@ -143,10 +154,22 @@ class BaseConnector(ABC):
             parsed = self.parse(raw)
             normalized = self.normalize(parsed)
             good, rejected = self.validate(normalized)
-            count = self.save(good)
-            self._last_status = f"ok ({count} rows saved, {rejected} rejected, {len(good)-count if len(good)>=count else 0} unmatched)"
-            self.health_check(count)
-            return count
+            result = self.save(good)
+            inserted = result.get("inserted", 0)
+            already_present = result.get("already_present", 0)
+            mapping_failed = result.get("mapping_failed", 0)
+
+            parts = [f"Fetched {len(good) + rejected}"]
+            if rejected:
+                parts.append(f"Rejected {rejected}")
+            parts.append(f"Inserted {inserted}")
+            if already_present:
+                parts.append(f"Already Present {already_present}")
+            if mapping_failed:
+                parts.append(f"Mapping Failed {mapping_failed}")
+            self._last_status = " | ".join(parts)
+            self.health_check(inserted)
+            return inserted
         except Exception as e:
             self._last_status = f"error: {e}"
             self.health_check(0)

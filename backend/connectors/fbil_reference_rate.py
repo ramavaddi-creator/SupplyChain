@@ -88,7 +88,7 @@ class FBILReferenceRateConnector(BaseConnector):
     def save(self, rows):
         cur = self.conn.cursor()
         source_id = self.get_source_id()
-        saved = 0
+        inserted = 0
         for r in rows:
             cur.execute(
                 """INSERT INTO external_drivers (driver_type, scope, observation_date, value, unit, source_id, data_quality_score)
@@ -96,6 +96,6 @@ class FBILReferenceRateConnector(BaseConnector):
                    ON CONFLICT (driver_type, scope, observation_date) DO NOTHING""",
                 (r["date"], r["value"], source_id, self.quality_grade_default),
             )
-            saved += cur.rowcount
+            inserted += cur.rowcount
         self.conn.commit()
-        return saved
+        return {"inserted": inserted, "already_present": len(rows) - inserted, "mapping_failed": 0}

@@ -57,24 +57,26 @@ class CPIConnector(BaseConnector):
     def save(self, rows):
         cur = self.conn.cursor()
         source_id = self.get_source_id()
-        saved = 0
+        inserted = 0
         for r in rows:
             try:
                 cur.execute(
                     """INSERT INTO inflation_benchmarks
                        (benchmark_type, commodity_group, state, month, year, value, mom_change, yoy_change, status, source_id)
-                       VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                       VALUES (?,?,?,?,?,?,?,?,?,?)
+                       ON CONFLICT (benchmark_type, (COALESCE(commodity_group, '')), (COALESCE(state, '')), month, year)
+                       DO NOTHING""",
                     (r.get("benchmark_type", "CPI"), r.get("commodity_group", "Headline"), r.get("state"),
                      int(r["month"]), int(r["year"]), float(r["value"]),
                      float(r["mom_change"]) if r.get("mom_change") else None,
                      float(r["yoy_change"]) if r.get("yoy_change") else None,
                      r.get("status", "final"), source_id),
                 )
-                saved += 1
+                inserted += cur.rowcount
             except (KeyError, ValueError, TypeError):
                 continue
         self.conn.commit()
-        return saved
+        return {"inserted": inserted, "already_present": len(rows) - inserted, "mapping_failed": 0}
 
 
 class WPIConnector(BaseConnector):
@@ -255,21 +257,23 @@ class WPIConnector(BaseConnector):
     def save(self, rows):
         cur = self.conn.cursor()
         source_id = self.get_source_id()
-        saved = 0
+        inserted = 0
         for r in rows:
             try:
                 cur.execute(
                     """INSERT INTO inflation_benchmarks
                        (benchmark_type, commodity_group, state, month, year, value, mom_change, yoy_change, status, source_id)
-                       VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                       VALUES (?,?,?,?,?,?,?,?,?,?)
+                       ON CONFLICT (benchmark_type, (COALESCE(commodity_group, '')), (COALESCE(state, '')), month, year)
+                       DO NOTHING""",
                     ("WPI", r.get("commodity_group", "Food"), r.get("state"),
                      int(r["month"]), int(r["year"]), float(r["value"]),
                      float(r["mom_change"]) if r.get("mom_change") else None,
                      float(r["yoy_change"]) if r.get("yoy_change") else None,
                      r.get("status", "final"), source_id),
                 )
-                saved += 1
+                inserted += cur.rowcount
             except (KeyError, ValueError, TypeError):
                 continue
         self.conn.commit()
-        return saved
+        return {"inserted": inserted, "already_present": len(rows) - inserted, "mapping_failed": 0}

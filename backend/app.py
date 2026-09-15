@@ -495,29 +495,44 @@ def api_sources():
     cur.execute("SELECT COUNT(*) as n FROM locations")
     total_cities = cur.fetchone()["n"] or 1
 
-    # Configured = real (non-manual) connectors that exist in code.
-    # Healthy = last run actually returned real data ("ok (" prefix).
-    # Pending = configured but not yet healthy (no key/network/no real data yet).
-    configured = [s for s in sources if s["source_type"] != "manual"]
-    healthy = [s for s in configured if s["last_status"] and s["last_status"].startswith("ok (")]
-    pending = [s for s in configured if s not in healthy]
-
+    # Compute each source's real observation count FIRST -- this is what
+    # actually determines "healthy," not parsing the status string. The
+    # previous version checked `last_status.startswith("ok (")`, which
+    # silently broke the moment the status wording changed (confirmed
+    # directly this session when the ambiguous "unmatched" status was
+    # replaced with the clearer Fetched/Inserted/Already Present/Mapping
+    # Failed format) -- every currently-live source would have incorrectly
+    # shown as broken. Checking real data presence instead is robust to any
+    # future wording change.
     for s in sources:
-        # A source's real data may land in price_observations (AGMARKNET,
-        # Consumer Affairs) OR inflation_benchmarks (CPI, WPI) -- combine
-        # both so a live CPI/WPI connector isn't invisible to scoring just
-        # because it doesn't report prices.
         cur.execute("SELECT COUNT(*) as n FROM price_observations WHERE source_id=?", (s["id"],))
         price_obs_count = cur.fetchone()["n"]
         cur.execute("SELECT COUNT(*) as n FROM inflation_benchmarks WHERE source_id=?", (s["id"],))
         benchmark_obs_count = cur.fetchone()["n"]
-        obs_count = price_obs_count + benchmark_obs_count
+        cur.execute("SELECT COUNT(*) as n FROM external_drivers WHERE source_id=?", (s["id"],))
+        driver_obs_count = cur.fetchone()["n"]
+        s["_obs_count"] = price_obs_count + benchmark_obs_count + driver_obs_count
+
+    # Configured = real (non-manual) connectors that exist in code.
+    # Healthy = this source actually has real data sitting in the database.
+    # Pending = configured but not yet healthy (no key/network/no real data yet).
+    configured = [s for s in sources if s["source_type"] != "manual"]
+    healthy = [s for s in configured if s["_obs_count"] > 0]
+    pending = [s for s in configured if s not in healthy]
+
+    for s in sources:
+        obs_count = s["_obs_count"]
         # Coverage (cities) only has meaning for price_observations rows --
-        # inflation_benchmarks are national/state aggregates, not per-city,
-        # so this stays 0 for CPI/WPI rather than a fabricated substitute.
+        # inflation_benchmarks/external_drivers are national/state aggregates,
+        # not per-city, so this stays 0 for those rather than a fabricated substitute.
         cur.execute("SELECT COUNT(DISTINCT location_id) as n FROM price_observations WHERE source_id=?", (s["id"],))
         cities_from_source = cur.fetchone()["n"]
-        is_live = bool(s["last_status"] and s["last_status"].startswith("ok ("))
+        # "is_live" here means the LAST RUN completed the full pipeline
+        # successfully (for freshness scoring) -- true whether it inserted
+        # new rows or found existing ones already present, false only for
+        # an actual error or no_data. Not the same question as "healthy"
+        # above (which asks whether ANY real data has ever landed here).
+        is_live = bool(s["last_status"]) and not s["last_status"].startswith("error") and not s["last_status"].startswith("no_data")
         s["data_status"] = _data_status(s, obs_count, is_live)
         s["confidence"] = _compute_source_confidence(conn, s, total_cities, obs_count, cities_from_source, is_live)
 

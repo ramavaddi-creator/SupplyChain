@@ -105,11 +105,13 @@ class AGMARKNETConnector(BaseConnector):
         return out
 
     def save(self, rows):
-        saved = 0
+        inserted = 0
+        mapping_failed = 0
         for r in rows:
             product_id = self.resolve_product(r.get("commodity"))
             location_id = self.resolve_location(r.get("district") or r.get("market"))
             if not product_id or not location_id or not r.get("date"):
+                mapping_failed += 1
                 continue
             self.insert_observation(
                 product_id=product_id, location_id=location_id, channel="mandi",
@@ -122,6 +124,6 @@ class AGMARKNETConnector(BaseConnector):
                 grade=r.get("grade"),
                 arrivals=r.get("arrivals"),
             )
-            saved += 1
+            inserted += 1
         self.conn.commit()
-        return saved
+        return {"inserted": inserted, "already_present": 0, "mapping_failed": mapping_failed}

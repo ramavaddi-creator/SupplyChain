@@ -47,7 +47,7 @@ class PPACFuelConnector(BaseConnector):
 
     def save(self, rows):
         cur = self.conn.cursor()
-        saved = 0
+        inserted = 0
         for r in rows:
             cur.execute(
                 """INSERT INTO external_drivers
@@ -56,9 +56,9 @@ class PPACFuelConnector(BaseConnector):
                    ON CONFLICT (driver_type, scope, observation_date) DO NOTHING""",
                 (r["date"], r["value"], self.get_source_id(), self.quality_grade_default),
             )
-            saved += cur.rowcount
+            inserted += cur.rowcount
         self.conn.commit()
-        return saved
+        return {"inserted": inserted, "already_present": len(rows) - inserted, "mapping_failed": 0}
 
 
 class IMDRainfallConnector(BaseConnector):
@@ -93,7 +93,7 @@ class IMDRainfallConnector(BaseConnector):
 
     def save(self, rows):
         cur = self.conn.cursor()
-        saved = 0
+        inserted = 0
         for r in rows:
             cur.execute(
                 """INSERT INTO external_drivers
@@ -102,6 +102,6 @@ class IMDRainfallConnector(BaseConnector):
                    ON CONFLICT (driver_type, scope, observation_date) DO NOTHING""",
                 (r["scope"], r["date"], r["value"], self.get_source_id(), self.quality_grade_default),
             )
-            saved += cur.rowcount
+            inserted += cur.rowcount
         self.conn.commit()
-        return saved
+        return {"inserted": inserted, "already_present": len(rows) - inserted, "mapping_failed": 0}
