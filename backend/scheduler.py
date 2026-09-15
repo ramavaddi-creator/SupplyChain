@@ -18,11 +18,12 @@ from connectors.consumer_affairs import ConsumerAffairsConnector
 from connectors.cpi_wpi import CPIConnector, WPIConnector
 from connectors.external_drivers import PPACFuelConnector, IMDRainfallConnector
 from connectors.global_benchmarks import WorldBankCommodityConnector, FAOFoodPriceIndexConnector
+from connectors.fbil_reference_rate import FBILReferenceRateConnector
 import synthetic_daily as SD
 import intelligence as I
 
 REAL_CONNECTORS = [AGMARKNETConnector, ConsumerAffairsConnector, CPIConnector, WPIConnector,
-                    PPACFuelConnector, IMDRainfallConnector, WorldBankCommodityConnector, FAOFoodPriceIndexConnector]
+                    PPACFuelConnector, IMDRainfallConnector, WorldBankCommodityConnector, FAOFoodPriceIndexConnector, FBILReferenceRateConnector]
 
 
 def run_daily_ingestion(force=False):

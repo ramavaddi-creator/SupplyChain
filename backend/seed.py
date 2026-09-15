@@ -160,6 +160,7 @@ def seed():
         ("WPI (OEA)", "government", "WPIConnector", "monthly", "A"),
  ("World Bank Pink Sheet", "international", "WorldBankCommodityConnector", "monthly", "B"),
  ("FAO Food Price Index", "international", "FAOFoodPriceIndexConnector", "monthly", "B"),
+ ("RBI/FBIL Reference Rate", "government", "FBILReferenceRateConnector", "daily", "A"),
         ("Manual / Seed Synthetic", "manual", "SeedGenerator", "n/a", "E"),
     ]
     source_ids = {}
