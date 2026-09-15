@@ -146,7 +146,7 @@ def most_material_this_week(conn, location_id, basket_name="actual", top_n=8):
             classification = "Regular"
 
         prelim.append({
-            "commodity": r["commodity"], "category": r["category"], "wow_pct": wow, "mom_pct": mom,
+            "commodity": r["commodity"], "product_id": r["id"], "category": r["category"], "wow_pct": wow, "mom_pct": mom,
             "impact_raw": impact_raw, "composite_score": composite,
             "movement_score": round(movement_score, 1), "materiality_score": round(materiality_score, 1),
             "breadth_score": breadth_score, "persistence_score": persistence_score,

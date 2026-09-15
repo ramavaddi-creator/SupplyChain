@@ -88,6 +88,57 @@ def api_cities():
     return [dict(r) for r in cur.fetchall()]
 
 
+def _classify_evidence(total_obs, real_obs):
+    """The four-state classification requested: REAL / MIXED / SYNTHETIC /
+    INSUFFICIENT_EVIDENCE. INSUFFICIENT_EVIDENCE is about raw sample size
+    (can we trust this number at all, real or synthetic) -- a separate axis
+    from real_pct (is what evidence exists real or fabricated). A metric can
+    have plenty of synthetic observations and still be well short of a
+    reliable real answer; that's SYNTHETIC, not INSUFFICIENT_EVIDENCE.
+    INSUFFICIENT_EVIDENCE is reserved for genuinely too little data of any
+    kind to compute the number meaningfully."""
+    if total_obs < 5:
+        return "INSUFFICIENT_EVIDENCE"
+    real_pct = round(100 * real_obs / total_obs, 1) if total_obs else 0
+    if real_pct >= 80:
+        state = "REAL"
+    elif real_pct >= 20:
+        state = "MIXED"
+    else:
+        state = "SYNTHETIC"
+    return state
+
+
+def _evidence_for_products(conn, location_id, product_ids, channel="local_retail"):
+    """Real-vs-synthetic evidence scoped to exactly the products feeding a
+    specific basket-level card (essential/actual basket), not the whole
+    city's observation count -- a card scoped to 20 essential commodities
+    shouldn't inherit the real% of commodities it doesn't even use."""
+    if not product_ids:
+        return {"state": "INSUFFICIENT_EVIDENCE", "real_pct": 0, "total_observations": 0}
+    cur = conn.cursor()
+    placeholders = ",".join("?" * len(product_ids))
+    cur.execute(
+        f"SELECT COUNT(*) as n FROM price_observations WHERE location_id=? AND channel=? AND product_id IN ({placeholders})",
+        (location_id, channel, *product_ids),
+    )
+    total = cur.fetchone()["n"]
+    cur.execute(
+        f"SELECT COUNT(*) as n FROM price_observations WHERE location_id=? AND channel=? AND product_id IN ({placeholders}) AND data_quality_score != 'E'",
+        (location_id, channel, *product_ids),
+    )
+    real = cur.fetchone()["n"]
+    real_pct = round(100 * real / total, 1) if total else 0
+    return {"state": _classify_evidence(total, real), "real_pct": real_pct, "total_observations": total}
+
+
+def _evidence_for_product(conn, location_id, product_id, channel="local_retail"):
+    """Same idea, scoped to a single commodity -- for the Toor Dal-specific
+    behavioural intelligence cards, which have their own, usually much
+    smaller, evidence base than the whole essential/actual basket."""
+    return _evidence_for_products(conn, location_id, [product_id], channel)
+
+
 @app.get("/api/dashboard")
 def api_dashboard(city: str = Query("Hyderabad")):
     conn = get_conn()
@@ -113,6 +164,28 @@ def api_dashboard(city: str = Query("Hyderabad")):
     spread = M.wholesale_retail_spread(conn, toor_id, location_id)
     qc_premium = M.quick_commerce_premium(conn, toor_id, location_id)
 
+    # Per-card evidence classification: each card gets its OWN real/synthetic
+    # mix and sample size, scoped to exactly what feeds that specific number
+    # -- not the page-wide banner figure applied blanket to every card.
+    essential_product_ids = [r["id"] for r in I.get_products(conn, "essential")]
+    actual_product_ids = [r["id"] for r in I.get_products(conn, "actual")]
+    evidence = {
+        "essential_basket": _evidence_for_products(conn, location_id, essential_product_ids),
+        "actual_basket": _evidence_for_products(conn, location_id, actual_product_ids),
+        "toor_dal_behavioural": _evidence_for_product(conn, location_id, toor_id),
+    }
+    if material:
+        top1_id = material[0].get("product_id")
+        evidence["most_material"] = (
+            _evidence_for_product(conn, location_id, top1_id) if top1_id
+            else {"state": "INSUFFICIENT_EVIDENCE", "real_pct": 0, "total_observations": 0}
+        )
+
+    # Honest data-quality check for this specific city: what fraction of
+    # the observations actually feeding these headline numbers are real
+    # (non-synthetic) vs synthetic seed data. This is what the Executive
+    # page's synthetic-data banner is based on -- computed here, not
+    # guessed, so it reflects this city's actual current data mix.
     cur.execute(
         "SELECT COUNT(*) as n FROM price_observations WHERE location_id=?",
         (location_id,),
@@ -134,6 +207,7 @@ def api_dashboard(city: str = Query("Hyderabad")):
             "real_data_pct": real_data_pct,
             "is_predominantly_synthetic": real_data_pct < 50,
         },
+        "evidence": evidence,
         "observed_essential_basket": essential_mom,
         "observed_essential_basket_wow": essential_wow,
         "observed_actual_basket": actual_mom,

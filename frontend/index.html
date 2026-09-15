@@ -48,6 +48,22 @@ async function render() {
   const behav = d.behavioural_intelligence_sample;
   const sv = d.structural_vs_volatile;
   const unseen = d.unseen_layer || [];
+  const ev = d.evidence || {};
+
+  function evidenceBadge(evObj) {
+    if (!evObj) return "";
+    const map = {
+      REAL: ["status-live", "Real"],
+      MIXED: ["status-partial", "Mixed"],
+      SYNTHETIC: ["status-synthetic", "Synthetic"],
+      INSUFFICIENT_EVIDENCE: ["status-configured", "Insufficient Evidence"],
+    };
+    const [cls, label] = map[evObj.state] || map.INSUFFICIENT_EVIDENCE;
+    const coverage = evObj.state === "INSUFFICIENT_EVIDENCE"
+      ? `${evObj.total_observations} obs`
+      : `${evObj.real_pct}% real, ${evObj.total_observations} obs`;
+    return `<span class="badge ${cls}" style="font-size:10px;padding:2px 7px;">${label}</span> <span class="footnote">${coverage}</span>`;
+  }
 
   const avgConfidenceScore = material.length
     ? material.reduce((a, m) => a + ({High:90,Medium:65,Low:40}[m.signal_confidence]), 0) / material.length
@@ -62,17 +78,20 @@ async function render() {
         <p class="card-label">Observed Essential Household Basket Inflation</p>
         <p class="card-value ${pctClass(eb?.pct_change)}">${fmtPct(eb?.pct_change)} <span style="font-size:13px;font-weight:500;">MoM</span></p>
         <p class="card-sub">${fmtPct(ebWow?.pct_change)} <span class="time-basis">WoW</span> · coverage ${eb?.coverage_pct ?? "—"}%</p>
+        <p class="card-sub" style="margin-top:4px;">${evidenceBadge(ev.essential_basket)}</p>
       </div>
       <div class="card">
         <p class="card-label">Household Reality Gap</p>
         <p class="card-value ${pctClass(gap?.gap_pts)}">${gap ? (gap.gap_pts > 0 ? "+" : "") + gap.gap_pts.toFixed(2) : "—"} <span style="font-size:13px;font-weight:500;">pts</span></p>
         <p class="card-sub">Observed basket ${fmtPct(gap?.observed_basket_mom)} MoM vs Official CPI ${fmtPct(gap?.cpi_mom)} MoM</p>
+        <p class="card-sub" style="margin-top:4px;">${evidenceBadge(ev.essential_basket)}</p>
       </div>
       <div class="card">
         <p class="card-label">Most Material This Week</p>
         <p class="card-value" style="font-size:20px;">${top1 ? top1.commodity : "—"}</p>
         <p class="card-sub">${top1 ? fmtPct(top1.wow_pct) + " WoW · Impact " + top1.household_impact_score + "/100" : ""}
           ${top1 ? `<span class="badge ${top1.classification.toLowerCase()}">${top1.classification}</span>` : ""}</p>
+        <p class="card-sub" style="margin-top:4px;">${evidenceBadge(ev.most_material)}</p>
       </div>
       <div class="card">
         <p class="card-label">Price Signal Confidence</p>
@@ -82,6 +101,7 @@ async function render() {
     </div>
 
     <div class="section-title">Behavioural Intelligence <span class="footnote" style="font-weight:400;">(example: Toor Dal, ${city})</span></div>
+    <p class="footnote" style="margin-bottom:10px;">${evidenceBadge(ev.toor_dal_behavioural)}</p>
     <div class="grid grid-4">
       <div class="card">
         <p class="card-label">Consumer Benefit Pass-Through</p>
@@ -113,6 +133,7 @@ async function render() {
           <span class="${pctClass(sv.volatile)}">${fmtPct(sv.volatile)}</span> volatile
         </p>
         <p class="card-sub">Recurring essentials vs seasonal produce, weighted by basket contribution</p>
+        <p class="card-sub" style="margin-top:4px;">${evidenceBadge(ev.actual_basket)}</p>
       </div>
       <div class="card">
         <p class="card-label">Quick-Commerce Premium <span class="footnote">(example: Toor Dal)</span></p>
