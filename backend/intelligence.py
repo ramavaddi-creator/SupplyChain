@@ -448,7 +448,12 @@ def regional_supply_demand_snapshot(conn, product_id, commodity_name):
             "V1 scope: consumption is a synthetic per-capita index, supply is mandi arrivals "
             "(seeded here, real once AGMARKNET is connected). Production estimates, stock levels "
             "(FCI/state warehousing), and inter-state inflow data are NOT modeled yet -- "
-            "dependency above is inferred only from relative arrivals, not actual trade-flow data."
+            "dependency above is inferred only from relative arrivals, not actual trade-flow data. "
+            "IMPORTANT: the 'Arrival-to-Estimated-Consumption Gap' column is NOT a real supply/demand "
+            "deficit -- it compares mandi arrivals to a synthetic consumption estimate only. A real "
+            "deficit figure would require production + arrivals + inter-state flows + inventory + "
+            "imports - exports, none of which exist here yet. Do not read a negative number as an "
+            "actual shortage."
         ),
     }
 

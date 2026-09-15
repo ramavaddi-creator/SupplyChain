@@ -26,6 +26,20 @@ async function render() {
   document.getElementById("freshnessNote").textContent =
     `Latest Observed Price data for ${city}. Source freshness and per-item timestamps shown on the Commodity page — this is not a real-time feed.`;
 
+  const dq = d.data_quality;
+  const simulationBanner = dq && dq.is_predominantly_synthetic ? `
+    <div style="background:#FBEEEC; border:1.5px solid var(--up); border-radius:6px; padding:14px 18px; margin-bottom:20px;">
+      <p style="color:var(--up); font-family:var(--font-label); font-weight:700; font-size:12px; letter-spacing:0.05em; text-transform:uppercase; margin:0 0 4px;">
+        ⚠ Simulation — headline numbers below are computed almost entirely from synthetic data
+      </p>
+      <p style="color:var(--neutral); font-size:13px; margin:0; line-height:1.5;">
+        Only ${dq.real_data_pct}% of ${city}'s price observations (${dq.real_observations} of ${dq.total_observations}) are real.
+        Treat every figure on this page as an illustration of how the system will work once real data dominates, not as
+        today's actual market condition. See the Sources page for exactly what's real right now.
+      </p>
+    </div>
+  ` : "";
+
   const eb = d.observed_essential_basket;
   const ebWow = d.observed_essential_basket_wow;
   const gap = d.household_reality_gap;
@@ -42,6 +56,7 @@ async function render() {
     avgConfidenceScore >= 80 ? "High" : avgConfidenceScore >= 60 ? "Medium" : "Low";
 
   el.innerHTML = `
+    ${simulationBanner}
     <div class="grid grid-4">
       <div class="card">
         <p class="card-label">Observed Essential Household Basket Inflation</p>

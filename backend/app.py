@@ -113,9 +113,27 @@ def api_dashboard(city: str = Query("Hyderabad")):
     spread = M.wholesale_retail_spread(conn, toor_id, location_id)
     qc_premium = M.quick_commerce_premium(conn, toor_id, location_id)
 
+    cur.execute(
+        "SELECT COUNT(*) as n FROM price_observations WHERE location_id=?",
+        (location_id,),
+    )
+    total_obs = cur.fetchone()["n"]
+    cur.execute(
+        "SELECT COUNT(*) as n FROM price_observations WHERE location_id=? AND data_quality_score != 'E'",
+        (location_id,),
+    )
+    real_obs = cur.fetchone()["n"]
+    real_data_pct = round(100 * real_obs / total_obs, 2) if total_obs else 0
+
     conn.close()
     return {
         "city": city,
+        "data_quality": {
+            "total_observations": total_obs,
+            "real_observations": real_obs,
+            "real_data_pct": real_data_pct,
+            "is_predominantly_synthetic": real_data_pct < 50,
+        },
         "observed_essential_basket": essential_mom,
         "observed_essential_basket_wow": essential_wow,
         "observed_actual_basket": actual_mom,
