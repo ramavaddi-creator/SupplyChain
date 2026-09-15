@@ -119,13 +119,6 @@ class WPIConnector(BaseConnector):
             return None
 
         import re
-        # More tolerant than a strict href="..." match: the exact quote
-        # style and relative-vs-absolute URL format weren't verifiable from
-        # this environment (web_fetch renders pages as markdown, not raw
-        # HTML, so the real attribute syntax couldn't be confirmed before
-        # deploy). This searches for the distinctive filename pattern
-        # anywhere in the page and reconstructs an absolute URL if needed,
-        # rather than requiring one specific HTML quoting style to match.
         match = re.search(r'(?:https://eaindustry\.nic\.in)?/?indx_download_2223/wpi_monthly_index_\d+\.xlsx', page.text)
         if not match:
             snippet = page.text[:300].replace("\n", " ")
@@ -162,30 +155,51 @@ class WPIConnector(BaseConnector):
         return wb
 
     def parse(self, raw):
-        """Search for the 'All Commodities' headline row rather than assume
-        a fixed cell position -- see fetch() docstring for why."""
+        """Real structure confirmed via direct inspection this session:
+        the header row has a 'Commodity Name' column (not a 'month' cell --
+        months only appear as column labels like 'Apr-23'), and the 'All
+        Commodities' row has that text in the Commodity Name column, not
+        column A (column A is 'Level', value 'ALL' for that row). The
+        original version searched for the wrong header text and checked
+        the wrong column, which is why it always found 0 rows despite the
+        file downloading and parsing successfully."""
         if raw is None:
             return []
         rows = []
         try:
             ws = raw.active
             header_row = None
-            for row in ws.iter_rows(min_row=1, max_row=10, values_only=True):
-                if row and any(isinstance(c, str) and c.strip().lower() in ("month", "month/year") for c in row):
-                    header_row = row
+            name_col = None
+            for row in ws.iter_rows(min_row=1, max_row=5, values_only=True):
+                for col_idx, c in enumerate(row):
+                    if isinstance(c, str) and c.strip().lower() == "commodity name":
+                        header_row = row
+                        name_col = col_idx
+                        break
+                if header_row:
                     break
             if header_row is None:
+                print(f"WPI: couldn't find a 'Commodity Name' header column in the first 5 rows")
                 return []
+
+            import re
+            period_cols = {col_idx: header for col_idx, header in enumerate(header_row)
+                            if isinstance(header, str) and re.match(r"^[A-Za-z]{3}-\d{2}$", header.strip())}
+            if not period_cols:
+                print(f"WPI: found header row but no MMM-YY period columns in it -- {header_row}")
+                return []
+            print(f"WPI: found {len(period_cols)} period columns starting with {list(period_cols.values())[:3]}")
+
             for row in ws.iter_rows(values_only=True):
-                if row and isinstance(row[0], str) and "all commodities" in row[0].strip().lower():
-                    for col_idx, val in enumerate(row):
-                        if col_idx == 0 or val is None:
-                            continue
-                        header = header_row[col_idx] if col_idx < len(header_row) else None
-                        if header:
-                            rows.append({"period_label": str(header), "value": val})
+                if row and name_col < len(row) and isinstance(row[name_col], str) and row[name_col].strip().lower() == "all commodities":
+                    for col_idx, period_label in period_cols.items():
+                        if col_idx < len(row) and row[col_idx] is not None:
+                            rows.append({"period_label": str(period_label), "value": row[col_idx]})
                     break
-        except Exception:
+            if not rows:
+                print("WPI: found header and period columns, but no 'All Commodities' row matched")
+        except Exception as e:
+            print(f"WPI: error while parsing rows -- {type(e).__name__}: {e}")
             return []
         return rows
 
