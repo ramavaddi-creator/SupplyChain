@@ -1,4 +1,3 @@
-
 """
 AGMARKNET connector -- mandi / agricultural wholesale market prices.
 
@@ -9,6 +8,7 @@ Requires an API key (free, from https://data.gov.in -> My Account -> API Key)
 set as the AGMARKNET_API_KEY environment variable.
 """
 import os
+import time
 import requests
 from datetime import datetime
 from .base import BaseConnector
@@ -22,6 +22,21 @@ class AGMARKNETConnector(BaseConnector):
     quality_grade_default = "A"
 
     def fetch(self, state=None, commodity=None, limit=500):
+        """
+        Timeout/retry values based on real evidence: a production MCP
+        server built for this exact resource ID defaults to a 30s timeout
+        with 3 retries (github.com/Yash-Kavaiya/data-gov-in-mcp).
+
+        CRITICAL: api.data.gov.in silently hangs (never responds -- looks
+        exactly like a network timeout) when it sees Python's default
+        User-Agent header. Confirmed directly this session: curl worked
+        instantly with real data on the identical URL/params, plain Python
+        requests() timed out every single time, and the fix was exactly
+        this one header. Without this, the connector looks permanently
+        broken even with a perfectly valid key and a fine network
+        connection -- this was the actual root cause of AGMARKNET
+        appearing to not work from this machine tonight.
+        """
         api_key = os.environ.get("AGMARKNET_API_KEY")
         if not api_key:
             print("AGMARKNET: no API key set (AGMARKNET_API_KEY env var missing)")
@@ -35,24 +50,31 @@ class AGMARKNETConnector(BaseConnector):
             params["filters[state]"] = state
         if commodity:
             params["filters[commodity]"] = commodity
-        try:
-            resp = requests.get(API_URL, params=params, timeout=30)
-            resp.raise_for_status()
-            records = resp.json().get("records", [])
-            print(f"AGMARKNET: fetched {len(records)} records successfully")
-            return records
-        except requests.exceptions.HTTPError as e:
-            print(f"AGMARKNET: HTTP error {e.response.status_code if e.response else '?'} -- {e}")
-            return None
-        except requests.exceptions.ConnectionError as e:
-            print(f"AGMARKNET: connection failed (likely network/firewall block) -- {e}")
-            return None
-        except requests.exceptions.Timeout:
-            print("AGMARKNET: request timed out after 15s")
-            return None
-        except Exception as e:
-            print(f"AGMARKNET: unexpected error -- {type(e).__name__}: {e}")
-            return None
+
+        headers = {"User-Agent": "curl/8.4.0"}
+
+        max_retries = 3
+        for attempt in range(1, max_retries + 1):
+            try:
+                resp = requests.get(API_URL, params=params, headers=headers, timeout=30)
+                resp.raise_for_status()
+                records = resp.json().get("records", [])
+                print(f"AGMARKNET: fetched {len(records)} records successfully (attempt {attempt})")
+                return records
+            except requests.exceptions.HTTPError as e:
+                print(f"AGMARKNET: HTTP error {e.response.status_code if e.response else '?'} -- {e}")
+                return None
+            except requests.exceptions.ConnectionError as e:
+                print(f"AGMARKNET: connection failed on attempt {attempt}/{max_retries} -- {e}")
+            except requests.exceptions.Timeout:
+                print(f"AGMARKNET: timed out after 30s on attempt {attempt}/{max_retries}")
+            except Exception as e:
+                print(f"AGMARKNET: unexpected error -- {type(e).__name__}: {e}")
+                return None
+            if attempt < max_retries:
+                time.sleep(1)
+        print(f"AGMARKNET: gave up after {max_retries} attempts")
+        return None
 
     def parse(self, raw):
         rows = []
