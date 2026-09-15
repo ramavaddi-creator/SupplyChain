@@ -23,19 +23,13 @@ class AGMARKNETConnector(BaseConnector):
 
     def fetch(self, state=None, commodity=None, limit=500):
         """
-        Timeout/retry values based on real evidence: a production MCP
-        server built for this exact resource ID defaults to a 30s timeout
-        with 3 retries (github.com/Yash-Kavaiya/data-gov-in-mcp).
-
-        CRITICAL: api.data.gov.in silently hangs (never responds -- looks
-        exactly like a network timeout) when it sees Python's default
-        User-Agent header. Confirmed directly this session: curl worked
-        instantly with real data on the identical URL/params, plain Python
-        requests() timed out every single time, and the fix was exactly
-        this one header. Without this, the connector looks permanently
-        broken even with a perfectly valid key and a fine network
-        connection -- this was the actual root cause of AGMARKNET
-        appearing to not work from this machine tonight.
+        Timeout and retry values based on real evidence, not a guess: a
+        production MCP server built specifically for this exact resource ID
+        (9ef84268-d588-465a-a308-a864a43d0070) defaults to a 30s timeout
+        with 3 retries (github.com/Yash-Kavaiya/data-gov-in-mcp) -- that's
+        the standard practice for this specific government API, which is
+        known to be slow rather than reliably fast. Retrying handles
+        transient slowness better than one long single wait would.
         """
         api_key = os.environ.get("AGMARKNET_API_KEY")
         if not api_key:
@@ -125,6 +119,8 @@ class AGMARKNETConnector(BaseConnector):
                 standard_quantity=r.get("standard_quantity", 1), standard_unit=r.get("standard_unit", "kg"),
                 normalized_unit_price=r["normalized_unit_price"],
                 data_quality_score=self.quality_grade_default,
+                grade=r.get("grade"),
+                arrivals=r.get("arrivals"),
             )
             saved += 1
         self.conn.commit()

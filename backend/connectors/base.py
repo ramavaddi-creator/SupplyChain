@@ -54,19 +54,29 @@ class BaseConnector(ABC):
     def insert_observation(self, product_id, location_id, channel, observation_date,
                             original_quantity, original_unit, original_price,
                             standard_quantity, standard_unit, normalized_unit_price,
-                            provisional_flag=0, data_quality_score=None):
+                            provisional_flag=0, data_quality_score=None, grade=None, arrivals=None):
         """Shared insert into price_observations -- this is what makes a
-        connector's save() actually persist data, not just count rows."""
+        connector's save() actually persist data, not just count rows.
+
+        `grade` here is the REPORTED PRODUCE QUALITY (e.g. AGMARKNET's
+        'FAQ'/'Non-FAQ'/'Grade A') -- a completely different concept from
+        `data_quality_score` (our A-E real-vs-synthetic source grade). Before
+        this fix, AGMARKNET's real reported grade was extracted in parse()
+        but silently discarded here, meaning every row got the same default
+        regardless of what quality was actually reported. This matters
+        directly for rural/informal market comparability: a 'Non-FAQ' price
+        from a smaller market isn't the same underlying product as a 'FAQ'
+        price from a regulated mandi, even at an identical rupee figure."""
         cur = self.conn.cursor()
         cur.execute(
             """INSERT INTO price_observations
                (observation_date, product_id, location_id, source_id, channel,
-                original_quantity, original_unit, original_price,
+                grade, arrivals, original_quantity, original_unit, original_price,
                 standard_quantity, standard_unit, normalized_unit_price,
                 provisional_flag, data_quality_score)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (observation_date, product_id, location_id, self.get_source_id(), channel,
-             original_quantity, original_unit, original_price,
+             grade, arrivals, original_quantity, original_unit, original_price,
              standard_quantity, standard_unit, normalized_unit_price,
              provisional_flag, data_quality_score or self.quality_grade_default),
         )
