@@ -196,3 +196,10 @@ def test_every_answer_has_an_evidence_label(on):
         out = call(on, name, args)["structuredContent"]
         assert out["evidence"] in ("real", "mixed", "synthetic", "insufficient_evidence"), name
         assert json.loads(json.dumps(out)) == out
+
+
+def test_robots_allows_reading_the_public_report(on):
+    client = on
+    r = client.get("/robots.txt")
+    assert r.status_code == 200
+    assert "Allow: /api/weekly-report" in r.text and "Disallow: /api/export/" in r.text
