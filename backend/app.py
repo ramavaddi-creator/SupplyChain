@@ -17,6 +17,10 @@ from scheduler import run_daily_ingestion
 app = FastAPI(title="India Household Price Intelligence")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
+# Samahara "Price Intel" connector: read-only MCP at POST /mcp, OFF unless MCP_CONNECTOR=on (see docs/CONNECTOR_SETUP.md)
+from mcp_connector import router as mcp_router
+app.include_router(mcp_router)
+
 FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend")
 
 _scheduler = BackgroundScheduler()

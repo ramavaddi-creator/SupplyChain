@@ -42,6 +42,13 @@ inflation number carries its time basis).
   has already populated this with 7,840 historical checkpoints so the
   Intelligence page isn't empty on day one.
 
+## Samahara connector (read only, off by default)
+
+`backend/mcp_connector.py` adds a read-only MCP endpoint at `POST /mcp` so Claude and the Samahara bar can ask
+about items, price trends and the biggest recent moves, always with the evidence label. It is off unless
+`MCP_CONNECTOR=on`. Setup: `docs/CONNECTOR_SETUP.md`. Tests: `pip install -r backend/requirements-dev.txt`,
+then `python -m pytest tests` from the repository root.
+
 ## Quick start
 
 ```bash
