@@ -17,6 +17,10 @@ from scheduler import run_daily_ingestion
 app = FastAPI(title="India Household Price Intelligence")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
+# Samahara "Price Intel" connector: read-only MCP at POST /mcp, OFF unless MCP_CONNECTOR=on (see docs/CONNECTOR_SETUP.md)
+from mcp_connector import router as mcp_router
+app.include_router(mcp_router)
+
 FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend")
 
 _scheduler = BackgroundScheduler()
@@ -783,6 +787,15 @@ def api_commodity_grades(product_id: int, city: str = Query("Hyderabad")):
 
 # --- serve frontend ---
 app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
+
+
+@app.get("/robots.txt", include_in_schema=False)
+def robots_txt():
+    # Samahara reads the public weekly report once a day. Say plainly that the public pages and read-only
+    # API may be read; exports stay out of crawlers' way. (Without this file, a sleeping free-tier server
+    # can look like "disallowed" to polite fetchers.)
+    from fastapi.responses import PlainTextResponse
+    return PlainTextResponse("User-agent: *\nAllow: /\nAllow: /api/weekly-report\nAllow: /api/dashboard\nDisallow: /api/export/\nDisallow: /mcp\n")
 
 
 @app.get("/")

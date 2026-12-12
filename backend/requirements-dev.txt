@@ -1,0 +1,4 @@
+# For running the tests only (not needed on Render)
+-r requirements.txt
+pytest==8.4.2
+httpx==0.28.1
